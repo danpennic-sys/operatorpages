@@ -31,6 +31,23 @@ function requireCookiePassword(env) {
   return env.WORKOS_COOKIE_PASSWORD;
 }
 
+// Read sid only. Does not verify the JWT and must not be treated as authentication.
+function sidFromAccessToken(accessToken) {
+  if (typeof accessToken !== "string") return undefined;
+  const part = accessToken.split(".")[1];
+  if (!part) return undefined;
+  try {
+    const b64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded));
+    return typeof payload.sid === "string" && payload.sid.length > 0
+      ? payload.sid
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -125,8 +142,19 @@ export default {
       }
     }
 
-    // --- Sign out ---
+    // --- Sign out (same-origin POST only) ---
     if (url.pathname === "/logout") {
+      if (request.method !== "POST") {
+        return new Response("Method not allowed", {
+          status: 405,
+          headers: { Allow: "POST" },
+        });
+      }
+      const origin = request.headers.get("Origin");
+      if (!origin || origin !== url.origin) {
+        return new Response("Forbidden", { status: 403 });
+      }
+
       const cookies = parseCookies(request);
       const raw = cookies[COOKIE_NAME];
       let sessionId;
@@ -134,34 +162,29 @@ export default {
       if (raw) {
         try {
           const cookiePassword = requireCookiePassword(env);
-          const session = workos.userManagement.loadSealedSession({
+          const sealed = await workos.userManagement.getSessionFromCookie({
             sessionData: raw,
             cookiePassword,
           });
-          const auth = await session.authenticate();
-          // Prefer SDK sessionId; fall back to sid claim in access token if present
-          sessionId = auth.sessionId || auth.sid;
-          if (!sessionId && auth.accessToken) {
-            try {
-              const payload = JSON.parse(atob(auth.accessToken.split(".")[1]));
-              sessionId = payload.sid;
-            } catch {
-              /* ignore */
-            }
-          }
+          sessionId = sidFromAccessToken(sealed && sealed.accessToken);
         } catch {
-          /* proceed to clear local cookie regardless */
+          /* clear the local cookie regardless */
         }
       }
 
-      const logoutUrl = sessionId
-        ? workos.userManagement.getLogoutUrl({ sessionId })
-        : "/";
+      let location = "/";
+      if (sessionId) {
+        try {
+          location = workos.userManagement.getLogoutUrl({ sessionId });
+        } catch {
+          location = "/";
+        }
+      }
 
       return new Response(null, {
-        status: 302,
+        status: 303,
         headers: {
-          Location: logoutUrl,
+          Location: location,
           "Set-Cookie": clearSessionCookie(),
         },
       });
@@ -173,7 +196,7 @@ export default {
         JSON.stringify({
           service: "operatorpages-account-service",
           status: "ok",
-          endpoints: ["/login", "/register", "/callback", "/profile", "/logout"],
+          endpoints: ["/login", "/register", "/callback", "/profile", "POST /logout"],
         }),
         { headers: { "Content-Type": "application/json" } }
       );
