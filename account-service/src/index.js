@@ -24,6 +24,13 @@ function clearSessionCookie() {
   return `${COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 }
 
+function requireCookiePassword(env) {
+  if (!env.WORKOS_COOKIE_PASSWORD) {
+    throw new Error("WORKOS_COOKIE_PASSWORD is required");
+  }
+  return env.WORKOS_COOKIE_PASSWORD;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -46,39 +53,29 @@ export default {
       if (!code) return new Response("Missing code", { status: 400 });
 
       try {
-        const { user, accessToken, refreshToken } =
-          await workos.userManagement.authenticateWithCode({
-            clientId: env.WORKOS_CLIENT_ID,
-            code,
-          });
-
-        // Seal a minimal session payload (access + refresh + user id)
-        const sessionData = JSON.stringify({
-          userId: user.id,
-          email: user.email,
-          accessToken,
-          refreshToken,
+        const cookiePassword = requireCookiePassword(env);
+        const { sealedSession } = await workos.userManagement.authenticateWithCode({
+          clientId: env.WORKOS_CLIENT_ID,
+          code,
+          session: {
+            sealSession: true,
+            cookiePassword,
+          },
         });
 
-        // For PoC: store sealed session if cookie password is present, else plain (dev only)
-        let cookieValue = sessionData;
-        if (env.WORKOS_COOKIE_PASSWORD) {
-          const sealed = await workos.userManagement.sealSession({
-            sessionData,
-            cookiePassword: env.WORKOS_COOKIE_PASSWORD,
-          });
-          cookieValue = sealed;
+        if (!sealedSession) {
+          return new Response("Authentication failed", { status: 401 });
         }
 
         return new Response(null, {
           status: 302,
           headers: {
             Location: "/profile",
-            "Set-Cookie": setSessionCookie(cookieValue),
+            "Set-Cookie": setSessionCookie(sealedSession),
           },
         });
-      } catch (err) {
-        return new Response(`Auth failed: ${err.message}`, { status: 401 });
+      } catch {
+        return new Response("Authentication failed", { status: 401 });
       }
     }
 
@@ -91,36 +88,38 @@ export default {
       }
 
       try {
-        let session;
-        if (env.WORKOS_COOKIE_PASSWORD) {
-          const loaded = await workos.userManagement.loadSealedSession({
-            sessionData: raw,
-            cookiePassword: env.WORKOS_COOKIE_PASSWORD,
-          });
-          const auth = await loaded.authenticate();
-          if (!auth.authenticated) {
+        const cookiePassword = requireCookiePassword(env);
+        const session = workos.userManagement.loadSealedSession({
+          sessionData: raw,
+          cookiePassword,
+        });
+
+        let auth = await session.authenticate();
+        let newCookie = null;
+
+        if (!auth.authenticated) {
+          const refreshed = await session.refresh();
+          if (!refreshed.authenticated || !refreshed.sealedSession) {
             return Response.redirect(`${url.origin}/login`, 302);
           }
-          session = auth.user;
-        } else {
-          // Dev fallback (not for production)
-          session = JSON.parse(raw);
+          auth = refreshed;
+          newCookie = setSessionCookie(refreshed.sealedSession);
         }
 
-        return new Response(
-          JSON.stringify(
-            {
-              authenticated: true,
-              user: session,
-              message: "Account isolation PoC — profile visible only to the signed-in user.",
-            },
-            null,
-            2
-          ),
+        const body = JSON.stringify(
           {
-            headers: { "Content-Type": "application/json" },
-          }
+            authenticated: true,
+            user: auth.user,
+            message: "Account isolation PoC — profile visible only to the signed-in user.",
+          },
+          null,
+          2
         );
+
+        const headers = { "Content-Type": "application/json" };
+        if (newCookie) headers["Set-Cookie"] = newCookie;
+
+        return new Response(body, { headers });
       } catch {
         return Response.redirect(`${url.origin}/login`, 302);
       }
@@ -132,18 +131,26 @@ export default {
       const raw = cookies[COOKIE_NAME];
       let sessionId;
 
-      if (raw && env.WORKOS_COOKIE_PASSWORD) {
+      if (raw) {
         try {
-          const loaded = await workos.userManagement.loadSealedSession({
+          const cookiePassword = requireCookiePassword(env);
+          const session = workos.userManagement.loadSealedSession({
             sessionData: raw,
-            cookiePassword: env.WORKOS_COOKIE_PASSWORD,
+            cookiePassword,
           });
-          const auth = await loaded.authenticate();
-          if (auth.authenticated && auth.sessionId) {
-            sessionId = auth.sessionId;
+          const auth = await session.authenticate();
+          // Prefer SDK sessionId; fall back to sid claim in access token if present
+          sessionId = auth.sessionId || auth.sid;
+          if (!sessionId && auth.accessToken) {
+            try {
+              const payload = JSON.parse(atob(auth.accessToken.split(".")[1]));
+              sessionId = payload.sid;
+            } catch {
+              /* ignore */
+            }
           }
         } catch {
-          /* ignore */
+          /* proceed to clear local cookie regardless */
         }
       }
 
