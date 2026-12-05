@@ -1,0 +1,11 @@
+name = "operatorpages-account-service"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Secrets (never commit):
+# wrangler secret put WORKOS_CLIENT_ID
+# wrangler secret put WORKOS_API_KEY
+# wrangler secret put WORKOS_COOKIE_PASSWORD
+#
+# Non-secret vars can be added under [vars] if needed for local overrides.
