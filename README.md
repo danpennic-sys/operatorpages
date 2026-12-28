@@ -15,13 +15,11 @@ Three answers only: **PASS · FAIL · INDETERMINATE**
 Open-source CONTRACT-v1 stays free.  
 Operator Pack adds signed binaries, air-gap runbook, LICENSE.json, and support.
 
-**$490** one-time · single site  
-→ [Buy Operator Pack](https://buy.stripe.com/5kQaEYc9AewBaJleoN0ZW01)
-
-or
-
-**$1,495 / year**  
-→ [Buy Yearly](https://buy.stripe.com/cNibJ24H8gEJcRteoN0ZW02)
+**One ladder, pay once. No subscription.**
+- Operator $49 → [Buy Operator](https://buy.stripe.com/4gMcN6b5wcot9FhfsR0ZW0b)
+- Command $149 → [Buy Command](https://buy.stripe.com/fZu14o5Lc4W1bNp5Sh0ZW09)
+- Agency $399 → [Buy Agency](https://buy.stripe.com/28E9AUflMgEJ3gT4Od0ZW0a)
+- Foundry $790 → [Buy Foundry](https://buy.stripe.com/aFa9AUflM0FL7x9fsR0ZW07)
 
 Secure checkout. Access is manual.  
 A paid Stripe session does not grant the private repo by itself.
