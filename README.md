@@ -15,7 +15,7 @@ Three answers only: **PASS · FAIL · INDETERMINATE**
 Open-source CONTRACT-v1 stays free.  
 Operator Pack adds signed binaries, air-gap runbook, LICENSE.json, and support.
 
-**One ladder, pay once. No subscription.**
+**One ladder, pay once.**
 - Operator $49 → [Buy Operator](https://buy.stripe.com/4gMcN6b5wcot9FhfsR0ZW0b)
 - Command $149 → [Buy Command](https://buy.stripe.com/fZu14o5Lc4W1bNp5Sh0ZW09)
 - Agency $399 → [Buy Agency](https://buy.stripe.com/28E9AUflMgEJ3gT4Od0ZW0a)
